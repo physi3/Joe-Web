@@ -26,6 +26,7 @@ import json
 
 
 from .utils.geocoding import dms_to_decimal, readable_from_decimal
+from .utils.images import variant_url
 from .utils.photo_metadata import read_photo_metadata
 
 
@@ -62,6 +63,8 @@ def day(request, year: int, month: int, day: int):
         PhotoSubmission.objects.select_related("user")
         .filter(group=group, date=requested_day)
     )
+    for submission in submissions:
+        submission.image_url = variant_url(request, submission.pk, "display")
 
     # Build a simple list of location strings (prefer formatted_address)
     locations = []
@@ -220,11 +223,19 @@ def week(request, year: int, month: int, day: int):
                 member_order=[member.id for member in members],
             )
         day_members = [GroupMember.objects.get(id=memberpk) for memberpk in dispatch_entry.member_order]
+        day_member_items = []
+        for member in day_members:
+            submission = submissions.filter(user=member.user).first()
+            day_member_items.append({
+                "member": member,
+                "submission": submission,
+                "image_url": variant_url(request, submission.pk, "large") if submission else "",
+            })
         days.append({
             "id" : dispatch_entry.pk,
             "url": f"/photooftheday/{day_date.year}/{day_date.month}/{day_date.day}/",
             "date":day_date,
-            "members": [{"member": member, "submission": submissions.filter(user=member.user).first()} for member in day_members],
+            "members": day_member_items,
             "layout" : dispatch_entry.layout,
             "caption": dispatch_entry.caption,
             "save_url" : f"/photooftheday/week/save/{dispatch_entry.pk}/", # Placeholder for future save URL if needed
@@ -439,12 +450,7 @@ def upload(request, year: int, month: int, day: int):
 
         context["temp_path"] = saved_path
 
-        try:
-            preview_url = default_storage.url(saved_path)
-        except Exception:
-            preview_url = settings.MEDIA_URL + saved_path
-
-        context["preview_url"] = preview_url
+        context["preview_url"] = default_storage.url(saved_path)
 
         if Image:
             try:
@@ -612,7 +618,7 @@ def bulk_upload(request):
         paths = []
         for uploaded in files:
             filename = os.path.basename(uploaded.name or "image")
-            temp_path = f"photooftheday/bulk-temp/{request.user.pk}/{uuid4().hex}_{filename}"
+            temp_path = f"photooftheday/bulk-temp/{uuid4().hex}_{filename}"
             item = {
                 "path": "",
                 "filename": filename,

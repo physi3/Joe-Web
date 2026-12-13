@@ -131,9 +131,9 @@
         {% for item in entry.members %}
         {% with submission=item.submission member=item.member %}
         <figure class="weekly-photo" data-member-id="{{ member.pk }}">
-        {% if submission and submission.image %}
+        {% if submission and item.image_url %}
           <div class="photo-frame weekly-photo-frame">
-            <img src="{{ submission.image.url }}" alt="{{ submission.caption|default:member.name }}" loading="lazy" decoding="async">
+            <img src="{{ item.image_url }}" alt="{{ submission.caption|default:member.name }}" loading="lazy" decoding="async">
           </div>
         {% else %}
           <div class="photo-frame weekly-photo-frame weekly-photo-missing">

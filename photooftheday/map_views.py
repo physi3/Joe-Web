@@ -1,22 +1,19 @@
 """Read-only, group-scoped map and small, on-demand image derivatives."""
 
-import hashlib
 import re
 from datetime import timedelta
-from io import BytesIO
 
 from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.core.files.base import ContentFile
-from django.http import FileResponse, Http404, JsonResponse
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
-from django.views.decorators.cache import cache_control, never_cache
+from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET
-from django.views.decorators.vary import vary_on_cookie
-from PIL import Image, ImageOps, UnidentifiedImageError
 
+from . import image_views
 from .models import GroupMember, PhotoSubmission, WeeklyDispatch
+from .utils.images import variant_url
 
 
 def _membership(request):
@@ -50,8 +47,8 @@ def _location(photo):
 
 
 def _thumbnail_url(request, photo, size):
-    version = hashlib.sha256(photo.image.name.encode()).hexdigest()[:12]
-    return f"{_url(request, 'photo_map_thumbnail', photo_id=photo.pk, size=size)}?v={version}"
+    variant = "card" if size == "preview" else size
+    return variant_url(request, photo.pk, variant)
 
 
 @login_required(login_url="login")
@@ -129,39 +126,8 @@ def map_photo(request, photo_id):
     })
 
 
-@login_required(login_url="login")
-@require_GET
-@cache_control(private=True, max_age=3600)
-@vary_on_cookie
 def map_thumbnail(request, photo_id, size):
-    sizes = {"marker": (96, 96), "preview": (640, 480)}
-    if size not in sizes:
-        raise Http404("Unknown thumbnail size")
-    photo = get_object_or_404(_photos(_membership(request)), pk=photo_id)
-    storage = photo.image.storage
-    # ImageField assigns a new filename on replacement, invalidating derivatives.
-    digest = hashlib.sha256(f"map-v1:{photo.image.name}:{size}".encode()).hexdigest()
-    name = f"photooftheday/map_thumbnails/{digest[:2]}/{digest}.jpg"
-    try:
-        if storage.exists(name):
-            return FileResponse(storage.open(name, "rb"), content_type="image/jpeg")
-        with photo.image.open("rb") as source:
-            with Image.open(source) as original:
-                original.draft("RGB", sizes[size])
-                image = ImageOps.exif_transpose(original).convert("RGB")
-                if size == "marker":
-                    image = ImageOps.fit(image, sizes[size], method=Image.Resampling.LANCZOS)
-                else:
-                    image.thumbnail(sizes[size], Image.Resampling.LANCZOS)
-                output = BytesIO()
-                image.save(output, "JPEG", quality=82, optimize=True)
-        content = output.getvalue()
-    except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError) as exc:
-        raise Http404("Photograph unavailable") from exc
+    """Compatibility alias for the original map thumbnail URL."""
 
-    # A read-only media backend may still serve the generated small derivative.
-    try:
-        storage.save(name, ContentFile(content))
-    except OSError:
-        pass
-    return FileResponse(BytesIO(content), content_type="image/jpeg")
+    variant = "card" if size == "preview" else size
+    return image_views.photo_image(request, photo_id, variant)

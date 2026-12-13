@@ -74,8 +74,8 @@
       </div>
 
       <div class="photo-frame">
-        {% if submission and submission.image and submission.image.url %}
-          <img src="{{ submission.image.url }}" alt="{{ submission.caption|default:'Photo' }}">
+        {% if submission and submission.image_url %}
+          <img src="{{ submission.image_url }}" alt="{{ submission.caption|default:'Photo' }}">
         {% else %}
           <div class="photo-placeholder">{{ member.name }} hasn't uploaded a photo yet!<br>Find them and shame them.</div>
         {% endif %}
